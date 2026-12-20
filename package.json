@@ -1,0 +1,14 @@
+{
+  "name": "steady-path",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Steady Path: an organised routine tracker, as a website and an Android app.",
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

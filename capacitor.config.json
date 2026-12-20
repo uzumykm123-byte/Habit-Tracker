@@ -1,0 +1,10 @@
+{
+  "appId": "app.steadypath.routine",
+  "appName": "Steady Path",
+  "webDir": "www",
+  "server": {
+    "url": "__PAGES_URL__",
+    "androidScheme": "https",
+    "allowNavigation": ["*.github.io", "fonts.googleapis.com", "fonts.gstatic.com"]
+  }
+}

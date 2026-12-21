@@ -14,9 +14,13 @@
 <title>Steady Path</title>
 <meta name="claude:search" content="A personal routine and productivity tracker with animated countdowns to exams and later goals, a daily checklist with streaks, a weekly timetable, a phased roadmap and a skills list. Tick items off each day and watch the streak heatmap fill in. Feels like a habit tracker crossed with a route map.">
 
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/inter-latin-wght-normal.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/familjen-grotesk-latin-wght-normal.woff2">
+<style>
+@font-face{font-family:"Inter";src:url(fonts/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Familjen Grotesk";src:url(fonts/familjen-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-style:normal;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-latin-wght-normal.woff2) format("woff2");font-weight:100 800;font-style:normal;font-display:swap}
+</style>
 <style>
 /* Layout: one hero (countdowns + animated road), then four tabbed views of the same plan. */
 :root{
@@ -412,6 +416,22 @@ h1{font-size:clamp(1.8rem,5.2vw,2.9rem);line-height:1.08;letter-spacing:-.015em;
   .node .ping{animation:none;opacity:0}
 }
 </style>
+<style>
+html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;-webkit-text-size-adjust:100%}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,a,.tab,.item,.mood,.cal-day,.gocard,.step{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+textarea,input{-webkit-user-select:text;user-select:text}
+.item{transition:background .15s}
+.item:active{background:var(--surface-2)}
+.gocard:active,.cal-day:active{transform:scale(.97)}
+.tab:active{opacity:.7}
+.rem{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.rem h2{font-size:1.1rem}
+.rem-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.rem-t{display:flex;align-items:center;gap:12px;font-weight:500;min-width:0}
+.rem input[type=checkbox]{width:24px;height:24px;accent-color:var(--teal);flex:none}
+.rem input[type=time]{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:16px;min-width:0}
+</style>
 </head>
 <body>
 
@@ -468,6 +488,15 @@ h1{font-size:clamp(1.8rem,5.2vw,2.9rem);line-height:1.08;letter-spacing:-.015em;
     <a class="gocard" href="#road" style="--i:4"><b>Roadmap</b><span>Five phases from today to the end of 2028.</span><i>Open</i></a>
     <a class="gocard" href="#skills" style="--i:5"><b>Skills</b><span>What to learn, in what order, and why.</span><i>Open</i></a>
   </nav>
+
+  <section class="rem home-only" id="rem" hidden aria-labelledby="rem-h">
+    <h2 id="rem-h">Reminders</h2>
+    <p class="sub">Gentle nudges on your phone. A reminder is skipped when that item is already done today.</p>
+    <div class="rem-row"><label class="rem-t" for="rem-streak"><input type="checkbox" id="rem-streak"> Streak guard</label><input type="time" id="rem-streak-t" aria-label="Streak guard time" value="20:00"></div>
+    <div class="rem-row"><label class="rem-t" for="rem-journal"><input type="checkbox" id="rem-journal"> Evening journal</label><input type="time" id="rem-journal-t" aria-label="Evening journal time" value="21:30"></div>
+    <div class="rem-row"><label class="rem-t" for="rem-week"><input type="checkbox" id="rem-week"> Sunday review</label><input type="time" id="rem-week-t" aria-label="Sunday review time" value="18:00"></div>
+    <p class="cd-hint" id="rem-msg" role="status"></p>
+  </section>
 
   <div class="tabs" role="tablist" aria-label="Plan views" id="tabs">
     <span class="tab-ind" id="tab-ind"></span>
@@ -1710,6 +1739,129 @@ h1{font-size:clamp(1.8rem,5.2vw,2.9rem);line-height:1.08;letter-spacing:-.015em;
 })();
 </script>
 
+<script>
+(function(){
+  var C=window.Capacitor;
+  var native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
+  if(!native) return;
+  var P=C.Plugins||{};
+  var LN=P.LocalNotifications,H=P.Haptics,SB=P.StatusBar,AP=P.App,SS=P.SplashScreen;
+  document.documentElement.classList.add('native');
+  function $(s){return document.querySelector(s)}
+  function pad(n){return String(n).padStart(2,'0')}
+  function dkey(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+
+  /* haptics */
+  var lastBuzz=0;
+  document.addEventListener('click',function(e){
+    if(!H||!e.target.closest('.item,.mood,.step,.cal-day,.tab,.gocard,.j-save')) return;
+    var t=Date.now();if(t-lastBuzz<60) return;lastBuzz=t;
+    try{H.impact({style:'LIGHT'})}catch(x){}
+  },true);
+
+  /* status bar and splash */
+  function bars(){
+    var dark=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
+    try{if(SB){SB.setBackgroundColor({color:dark?'#0C171B':'#EDF1F2'});SB.setStyle({style:dark?'DARK':'LIGHT'})}}catch(x){}
+  }
+  bars();
+  if(window.matchMedia) try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',bars)}catch(x){}
+  try{if(SS) SS.hide()}catch(x){}
+
+  /* back button: go Home first, then leave the app */
+  try{
+    if(AP) AP.addListener('backButton',function(){
+      var h=location.hash.slice(1);
+      if(h&&h!=='home') location.hash='home'; else AP.exitApp();
+    });
+  }catch(x){}
+
+  /* reminders */
+  if(!LN) return;
+  var KEY='steady-reminders';
+  var DEF={streak:{on:false,t:'20:00'},journal:{on:false,t:'21:30'},week:{on:false,t:'18:00'}};
+  var cfg;
+  try{cfg=JSON.parse(localStorage.getItem(KEY))||{}}catch(x){cfg={}}
+  ['streak','journal','week'].forEach(function(k){cfg[k]=Object.assign({},DEF[k],cfg[k]||{})});
+  var TEXT={
+    streak:['Streak guard','Duolingo and one chess game keep both streaks alive. Ten minutes is enough.'],
+    journal:['Evening journal','How did today go? One line is enough.'],
+    week:['Sunday review','Look at your week and write what to keep and what to drop.']
+  };
+  var card=$('#rem'),msg=$('#rem-msg');
+  card.hidden=false;
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(x){}}
+  function state(){
+    var s={both:false,journal:false};
+    try{
+      var o=JSON.parse(localStorage.getItem('road-to-2028'))||{},k=dkey(new Date()),a=(o.days&&o.days[k])||[];
+      s.both=a.indexOf('german-duo')>-1&&a.indexOf('chess')>-1;
+      s.journal=!!(o.journal&&o.journal[k]&&o.journal[k].length);
+    }catch(x){}
+    return s;
+  }
+  function plan(){
+    var now=new Date(),st=state(),out=[];
+    for(var d=0;d<14;d++){
+      var day=new Date(now.getFullYear(),now.getMonth(),now.getDate()+d);
+      [['streak',1000,function(){return d===0&&st.both}],['journal',2000,function(){return d===0&&st.journal}],['week',3000,function(){return day.getDay()!==0}]].forEach(function(r){
+        var c=cfg[r[0]];
+        if(!c.on||r[2]()) return;
+        var p=c.t.split(':'),at=new Date(day.getFullYear(),day.getMonth(),day.getDate(),+p[0],+p[1],0);
+        if(at<=now) return;
+        out.push({id:r[1]+d,title:TEXT[r[0]][0],body:TEXT[r[0]][1],channelId:'reminders',schedule:{at:at,allowWhileIdle:true}});
+      });
+    }
+    return out;
+  }
+  var busy=false,again=false;
+  function replan(){
+    if(busy){again=true;return Promise.resolve()}
+    busy=true;
+    return Promise.resolve()
+      .then(function(){try{return LN.createChannel({id:'reminders',name:'Reminders',description:'Daily nudges from Steady Path',importance:3,visibility:1})}catch(x){}})
+      .then(function(){return LN.getPending()})
+      .then(function(p){
+        var ids=(p&&p.notifications||[]).map(function(n){return {id:n.id}});
+        return ids.length?LN.cancel({notifications:ids}):null;
+      })
+      .then(function(){var n=plan();return n.length?LN.schedule({notifications:n}):null})
+      .catch(function(){})
+      .then(function(){busy=false;if(again){again=false;return replan()}});
+  }
+  window.steadyReplan=replan;
+  function paint(){
+    ['streak','journal','week'].forEach(function(k){
+      $('#rem-'+k).checked=cfg[k].on;
+      $('#rem-'+k+'-t').value=cfg[k].t;
+    });
+  }
+  function ensurePerm(){
+    return LN.checkPermissions().then(function(r){
+      if(r&&r.display==='granted') return true;
+      return LN.requestPermissions().then(function(q){return !!(q&&q.display==='granted')});
+    });
+  }
+  ['streak','journal','week'].forEach(function(k){
+    $('#rem-'+k).addEventListener('change',function(){
+      var box=this;
+      if(!box.checked){cfg[k].on=false;save();msg.textContent='';replan();return}
+      ensurePerm().then(function(ok){
+        if(!ok){box.checked=false;cfg[k].on=false;msg.textContent='Notifications are blocked. Turn them on for Steady Path in Android settings.';save();return}
+        cfg[k].on=true;save();msg.textContent='Reminder set.';replan();
+      }).catch(function(){box.checked=false;cfg[k].on=false;save()});
+    });
+    $('#rem-'+k+'-t').addEventListener('change',function(){
+      if(!this.value) return;
+      cfg[k].t=this.value;save();replan();
+    });
+  });
+  paint();
+  replan();
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden') replan()});
+  try{if(AP) AP.addListener('appStateChange',function(s){if(!s.isActive) replan()})}catch(x){}
+})();
+</script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})})}</script>
 </body>
 </html>

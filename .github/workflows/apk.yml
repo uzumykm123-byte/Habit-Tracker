@@ -29,7 +29,7 @@ jobs:
           cat capacitor.config.json
       - run: npx cap add android
       - name: App icons
-        run: npx capacitor-assets generate --android --iconBackgroundColor '#0E7C7B' --iconBackgroundColorDark '#0E7C7B' || echo "icon step skipped"
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#0E7C7B' --iconBackgroundColorDark '#0E7C7B' --splashBackgroundColor '#0E7C7B' --splashBackgroundColorDark '#0E7C7B' || echo "icon step skipped"
       - run: npx cap sync android
       - name: Build debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
